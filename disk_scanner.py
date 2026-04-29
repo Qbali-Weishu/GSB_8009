@@ -21,22 +21,25 @@ DirectoryInfo = namedtuple('DirectoryInfo', ['path', 'size', 'children'])
 class DiskScanner:
     """磁盘空间扫描器"""
     
-    def __init__(self, root_path: str, max_depth: int):
+    def __init__(self, root_path: str, max_depth: int, show_progress: bool = True):
         """
         初始化扫描器
         
         Args:
             root_path: 扫描根目录
             max_depth: 扫描深度
+            show_progress: 是否显示进度
         """
         self.root_path = os.path.abspath(root_path)
         self.max_depth = max_depth
         self.total_size = 0
         self.directory_tree = None
+        self.show_progress = show_progress
+        self.permission_errors = []
     
-    def _get_directory_size(self, path: str, current_depth: int) -> Tuple[int, List[DirectoryInfo]]:
+    def _calculate_directory_size(self, path: str, current_depth: int) -> Tuple[int, List[DirectoryInfo]]:
         """
-        递归计算目录大小
+        统一的递归计算目录大小方法
         
         Args:
             path: 目录路径
@@ -55,52 +58,35 @@ class DiskScanner:
                         if entry.is_file(follow_symlinks=False):
                             total_size += entry.stat().st_size
                         elif entry.is_dir(follow_symlinks=False):
+                            # 无论深度如何，都计算所有子目录的大小
+                            # 但只在深度范围内构建子目录信息
+                            child_size, child_children = self._calculate_directory_size(
+                                entry.path, current_depth + 1
+                            )
+                            total_size += child_size
+                            
+                            # 只有在当前深度小于最大深度时，才添加子目录到children列表
                             if current_depth < self.max_depth:
-                                child_size, child_children = self._get_directory_size(
-                                    entry.path, current_depth + 1
-                                )
-                                total_size += child_size
                                 children.append(
                                     DirectoryInfo(entry.path, child_size, child_children)
                                 )
-                            else:
-                                # 达到最大深度，只计算该目录的总大小
-                                child_size = self._calculate_directory_size(entry.path)
-                                total_size += child_size
-                                children.append(
-                                    DirectoryInfo(entry.path, child_size, [])
-                                )
-                    except (PermissionError, OSError):
+                    except PermissionError as e:
+                        self.permission_errors.append(f"权限不足: {entry.path}")
                         continue
-        except (PermissionError, OSError):
-            pass
+                    except OSError as e:
+                        self.permission_errors.append(f"访问错误: {entry.path} - {e}")
+                        continue
+        except PermissionError as e:
+            self.permission_errors.append(f"权限不足: {path}")
+        except OSError as e:
+            self.permission_errors.append(f"访问错误: {path} - {e}")
+        
+        # 显示进度（每扫完一层打个点）
+        if self.show_progress and current_depth <= self.max_depth:
+            sys.stdout.write(".")
+            sys.stdout.flush()
         
         return total_size, children
-    
-    def _calculate_directory_size(self, path: str) -> int:
-        """
-        计算单个目录的总大小（用于达到最大深度后的目录）
-        
-        Args:
-            path: 目录路径
-            
-        Returns:
-            目录总大小(字节)
-        """
-        total_size = 0
-        
-        try:
-            for dirpath, dirnames, filenames in os.walk(path, followlinks=False):
-                for filename in filenames:
-                    try:
-                        filepath = os.path.join(dirpath, filename)
-                        total_size += os.path.getsize(filepath)
-                    except (PermissionError, OSError):
-                        continue
-        except (PermissionError, OSError):
-            pass
-        
-        return total_size
     
     def scan(self) -> DirectoryInfo:
         """
@@ -109,9 +95,29 @@ class DiskScanner:
         Returns:
             根目录信息
         """
-        total_size, children = self._get_directory_size(self.root_path, 0)
+        if self.show_progress:
+            print("开始扫描", end="")
+            sys.stdout.flush()
+        
+        # 重置权限错误列表
+        self.permission_errors = []
+        
+        # 统一使用同一个方法计算目录大小
+        total_size, children = self._calculate_directory_size(self.root_path, 0)
         self.total_size = total_size
         self.directory_tree = DirectoryInfo(self.root_path, total_size, children)
+        
+        if self.show_progress:
+            print("\n扫描完成！")
+            
+            # 输出权限错误警告
+            if self.permission_errors:
+                print(f"\n警告: 扫描过程中遇到 {len(self.permission_errors)} 个权限/访问错误:")
+                for error in self.permission_errors[:5]:  # 最多显示前5个
+                    print(f"  - {error}")
+                if len(self.permission_errors) > 5:
+                    print(f"  - ... 还有 {len(self.permission_errors) - 5} 个错误未显示")
+        
         return self.directory_tree
     
     def get_top_directories(self, n: int) -> List[Tuple[str, int, float]]:
@@ -241,12 +247,19 @@ class TextOutput:
             # 计算当前目录的百分比
             percentage = (dir_info.size / self.scanner.total_size * 100) if self.scanner.total_size > 0 else 0
             
+            # 计算相对路径（所有节点都显示路径）
+            if current_depth == 0:
+                display_path = dir_info.path
+            else:
+                # 显示相对路径
+                display_path = os.path.relpath(dir_info.path, self.scanner.root_path)
+            
             # 构建当前行
             if current_depth == 0:
-                line = f"{self.scanner.format_size(dir_info.size)} ({percentage:.2f}%) {dir_info.path}"
+                line = f"{self.scanner.format_size(dir_info.size)} ({percentage:.2f}%) {display_path}"
             else:
                 connector = "└── " if is_last else "├── "
-                line = f"{prefix}{connector}{self.scanner.format_size(dir_info.size)} ({percentage:.2f}%) {os.path.basename(dir_info.path)}"
+                line = f"{prefix}{connector}{self.scanner.format_size(dir_info.size)} ({percentage:.2f}%) {display_path}"
             
             output.append(line)
             
@@ -313,7 +326,7 @@ class HTMLOutput:
         html_parts.append("        .size { width: 120px; text-align: right; font-family: 'Courier New', monospace; }")
         html_parts.append("        .percentage { width: 100px; text-align: right; }")
         html_parts.append("        .progress-bar { height: 8px; background-color: #e9ecef; border-radius: 4px; overflow: hidden; margin-top: 5px; }")
-        html_parts.append("        .progress-fill { height: 100%; background: linear-gradient(90deg, #667eea 0%, #764ba2 100%); border-radius: 4px; transition: width 0.3s ease; }")
+        html_parts.append("        .progress-fill { height: 100%; background: linear-gradient(90deg, #667eea 0%, #764ba2 100%); border-radius: 4px; transition: width 0.3s ease; min-width: 5px; }")
         html_parts.append("        .high-usage { background-color: #fff3cd; }")
         html_parts.append("        .high-usage:hover { background-color: #ffeeba; }")
         html_parts.append("    </style>")
@@ -416,7 +429,7 @@ class HTMLOutput:
         html_parts.append("        .tree-size { font-family: 'Courier New', monospace; background-color: #e9ecef; padding: 2px 8px; border-radius: 4px; font-size: 0.9em; }")
         html_parts.append("        .tree-percentage { margin-left: 10px; color: #6c757d; font-size: 0.9em; }")
         html_parts.append("        .progress-bar { height: 6px; background-color: #e9ecef; border-radius: 3px; overflow: hidden; margin-top: 5px; flex-grow: 1; margin-left: 20px; }")
-        html_parts.append("        .progress-fill { height: 100%; background: linear-gradient(90deg, #667eea 0%, #764ba2 100%); border-radius: 3px; transition: width 0.3s ease; }")
+        html_parts.append("        .progress-fill { height: 100%; background: linear-gradient(90deg, #667eea 0%, #764ba2 100%); border-radius: 3px; transition: width 0.3s ease; min-width: 5px; }")
         html_parts.append("        .root-item { background-color: #f0f4ff; border-left: 3px solid #667eea; }")
         html_parts.append("    </style>")
         html_parts.append("</head>")
@@ -441,6 +454,13 @@ class HTMLOutput:
             # 计算百分比
             percentage = (dir_info.size / self.scanner.total_size * 100) if self.scanner.total_size > 0 else 0
             
+            # 计算相对路径（所有节点都显示路径）
+            if current_depth == 0:
+                display_path = dir_info.path
+            else:
+                # 显示相对路径
+                display_path = os.path.relpath(dir_info.path, self.scanner.root_path)
+            
             # 排序子目录
             sorted_children = sorted(dir_info.children, key=lambda x: x.size, reverse=True)
             
@@ -451,7 +471,7 @@ class HTMLOutput:
             html += "    <div class='tree-item-header'>"
             html += "        <div class='tree-item-name'>"
             html += f"            <span class='tree-icon'>📁</span>"
-            html += f"            <span>{os.path.basename(dir_info.path) if current_depth > 0 else dir_info.path}</span>"
+            html += f"            <span>{display_path}</span>"
             html += "        </div>"
             html += f"        <span class='tree-size'>{self.scanner.format_size(dir_info.size)}</span>"
             html += f"        <span class='tree-percentage'>{percentage:.2f}%</span>"
