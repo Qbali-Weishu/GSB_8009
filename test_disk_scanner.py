@@ -139,9 +139,37 @@ def create_test_directory_structure(root_dir: str) -> dict:
     return expected_sizes
 
 
+def get_directory_size_python(path: str) -> int:
+    """
+    使用Python内置方法计算目录大小（字节级）
+    作为du命令失败时的备用方案
+    
+    Args:
+        path: 目录路径
+        
+    Returns:
+        目录大小(字节)
+    """
+    total_size = 0
+    
+    try:
+        for dirpath, dirnames, filenames in os.walk(path, followlinks=False):
+            for filename in filenames:
+                try:
+                    filepath = os.path.join(dirpath, filename)
+                    total_size += os.path.getsize(filepath)
+                except (PermissionError, OSError):
+                    continue
+    except (PermissionError, OSError):
+        pass
+    
+    return total_size
+
+
 def get_du_size(path: str) -> int:
     """
-    使用du命令获取目录大小（字节级）
+    使用du命令获取目录大小（字节级），兼容macOS
+    如果du命令失败，则使用Python内置方法作为备用
     
     Args:
         path: 目录路径
@@ -150,19 +178,23 @@ def get_du_size(path: str) -> int:
         目录大小(字节)
     """
     try:
-        # 使用du -sb命令获取目录大小(字节)
+        # 使用du -sk命令获取目录大小(KB)，兼容macOS
+        # -s: 显示总计
+        # -k: 以1KB块为单位
         result = subprocess.run(
-            ['du', '-sb', path],
+            ['du', '-sk', path],
             capture_output=True,
             text=True,
             check=True
         )
-        # 解析输出，获取大小
-        size_bytes = int(result.stdout.strip().split()[0])
+        # 解析输出，获取大小(KB)，然后转换为字节
+        size_kb = int(result.stdout.strip().split()[0])
+        size_bytes = size_kb * 1024
         return size_bytes
     except (subprocess.CalledProcessError, ValueError) as e:
-        print(f"警告：无法获取目录 {path} 的du大小: {e}")
-        return 0
+        # 如果du命令失败，使用Python内置方法
+        print(f"提示：du命令获取目录大小失败，使用Python内置方法替代: {path}")
+        return get_directory_size_python(path)
 
 
 def format_size(size_bytes: int) -> str:
