@@ -1,0 +1,19 @@
+================================================================================
+磁盘空间扫描报告 - 前 20 个最大目录
+================================================================================
+根目录: /var/folders/yb/2srmy6ks4y58lj_gr5jpl8x40000gn/T/disk_scanner_test_ufqqu8qm
+总大小: 3.05 MB
+================================================================================
+排名    路径                                                                                                             大小           百分比       
+-----------------------------------------------------------------------------------------------------------------------------------------
+1     /var/folders/yb/2srmy6ks4y58lj_gr5jpl8x40000gn/T/disk_scanner_test_ufqqu8qm/large_dir                          2.44 MB      80.00%
+2     /var/folders/yb/2srmy6ks4y58lj_gr5jpl8x40000gn/T/disk_scanner_test_ufqqu8qm/large_dir/sub_large_1              1.76 MB      57.60%
+3     /var/folders/yb/2srmy6ks4y58lj_gr5jpl8x40000gn/T/disk_scanner_test_ufqqu8qm/large_dir/sub_large_1/deep_dir_1   1000.00 KB   32.00%
+4     /var/folders/yb/2srmy6ks4y58lj_gr5jpl8x40000gn/T/disk_scanner_test_ufqqu8qm/medium_dir                         550.00 KB    17.60%
+5     /var/folders/yb/2srmy6ks4y58lj_gr5jpl8x40000gn/T/disk_scanner_test_ufqqu8qm/large_dir/sub_large_2              500.00 KB    16.00%
+6     /var/folders/yb/2srmy6ks4y58lj_gr5jpl8x40000gn/T/disk_scanner_test_ufqqu8qm/large_dir/sub_large_1/deep_dir_2   500.00 KB    16.00%
+7     /var/folders/yb/2srmy6ks4y58lj_gr5jpl8x40000gn/T/disk_scanner_test_ufqqu8qm/large_dir/sub_large_2/deep_dir_3   200.00 KB    6.40%
+8     /var/folders/yb/2srmy6ks4y58lj_gr5jpl8x40000gn/T/disk_scanner_test_ufqqu8qm/medium_dir/sub_medium_1            100.00 KB    3.20%
+9     /var/folders/yb/2srmy6ks4y58lj_gr5jpl8x40000gn/T/disk_scanner_test_ufqqu8qm/small_dir                          75.00 KB     2.40%
+10    /var/folders/yb/2srmy6ks4y58lj_gr5jpl8x40000gn/T/disk_scanner_test_ufqqu8qm/medium_dir/sub_medium_2            50.00 KB     1.60%
+11    /var/folders/yb/2srmy6ks4y58lj_gr5jpl8x40000gn/T/disk_scanner_test_ufqqu8qm/small_dir/sub_small_1              25.00 KB     0.80%
